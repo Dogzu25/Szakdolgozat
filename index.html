@@ -1,0 +1,348 @@
+<!DOCTYPE html>
+<html lang="hu">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Mikroklíma-mérőállomás</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<style>
+  :root {
+    --hatter: #f4f6f8;
+    --kartya: #ffffff;
+    --szoveg: #1f2933;
+    --halvany: #6b7785;
+    --keret: #e1e5ea;
+    --kiemelt: #2563eb;
+    --figyelmeztetes: #b45309;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: "Segoe UI", Roboto, Arial, sans-serif;
+    background: var(--hatter);
+    color: var(--szoveg);
+  }
+  header {
+    background: var(--kartya);
+    border-bottom: 1px solid var(--keret);
+    padding: 16px 24px;
+  }
+  header h1 { margin: 0; font-size: 22px; font-weight: 600; }
+  #allapot { margin-top: 4px; font-size: 14px; color: var(--halvany); }
+  #allapot.figyelmeztet { color: var(--figyelmeztetes); }
+  main { max-width: 1200px; margin: 0 auto; padding: 24px; }
+  h2 { font-size: 18px; font-weight: 600; margin: 32px 0 12px; }
+  .aktualis {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+    gap: 16px;
+  }
+  .kartya {
+    background: var(--kartya);
+    border: 1px solid var(--keret);
+    border-radius: 12px;
+    padding: 16px;
+  }
+  .kartya .cimke { font-size: 13px; color: var(--halvany); }
+  .kartya .ertek { font-size: 30px; font-weight: 600; margin-top: 4px; }
+  .kartya .mellek { font-size: 13px; color: var(--halvany); margin-top: 2px; }
+  .vezerlok { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  button {
+    font: inherit;
+    font-size: 14px;
+    padding: 8px 14px;
+    border: 1px solid var(--keret);
+    border-radius: 8px;
+    background: var(--kartya);
+    color: var(--szoveg);
+    cursor: pointer;
+  }
+  button.aktiv { background: var(--kiemelt); border-color: var(--kiemelt); color: #fff; }
+  .grafikonok {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(480px, 1fr));
+    gap: 16px;
+    margin-top: 16px;
+  }
+  .grafikon-kartya h3 { margin: 0 0 8px; font-size: 15px; font-weight: 600; }
+  .grafikon-tarto { position: relative; height: 240px; }
+  table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  th, td { padding: 8px 10px; border-bottom: 1px solid var(--keret); text-align: right; }
+  th:first-child, td:first-child { text-align: left; }
+  th { color: var(--halvany); font-weight: 600; }
+  .ures { color: var(--halvany); font-size: 14px; }
+  footer { text-align: center; color: var(--halvany); font-size: 13px; padding: 24px; }
+  @media (max-width: 560px) {
+    .grafikonok { grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>Mikroklíma-mérőállomás</h1>
+  <div id="allapot">Adatok betöltése…</div>
+</header>
+
+<main>
+  <h2>Aktuális értékek</h2>
+  <div class="aktualis">
+    <div class="kartya"><div class="cimke">Hőmérséklet</div><div class="ertek" id="akt-temp">–</div></div>
+    <div class="kartya"><div class="cimke">Relatív páratartalom</div><div class="ertek" id="akt-hum">–</div></div>
+    <div class="kartya">
+      <div class="cimke">Légnyomás (tengerszinti)</div><div class="ertek" id="akt-pres0">–</div>
+      <div class="mellek" id="akt-pres">helyi: –</div>
+    </div>
+    <div class="kartya">
+      <div class="cimke">UV-index</div><div class="ertek" id="akt-uv">–</div>
+      <div class="mellek" id="akt-uvmv">–</div>
+    </div>
+  </div>
+
+  <h2>Grafikonok</h2>
+  <div class="vezerlok">
+    <button data-tartomany="3">Utolsó 3 óra</button>
+    <button data-tartomany="24" class="aktiv">Utolsó 24 óra</button>
+    <button data-tartomany="168">Utolsó 7 nap</button>
+    <span style="flex:1"></span>
+    <button id="csv-gomb">Letöltés CSV-ként</button>
+  </div>
+  <div class="grafikonok">
+    <div class="kartya grafikon-kartya"><h3>Hőmérséklet (°C)</h3><div class="grafikon-tarto"><canvas id="graf-temp"></canvas></div></div>
+    <div class="kartya grafikon-kartya"><h3>Relatív páratartalom (%)</h3><div class="grafikon-tarto"><canvas id="graf-hum"></canvas></div></div>
+    <div class="kartya grafikon-kartya"><h3>Légnyomás, tengerszintre átszámítva (hPa)</h3><div class="grafikon-tarto"><canvas id="graf-pres"></canvas></div></div>
+    <div class="kartya grafikon-kartya"><h3>UV-index</h3><div class="grafikon-tarto"><canvas id="graf-uv"></canvas></div></div>
+  </div>
+
+  <h2>Napi összesítés</h2>
+  <div class="kartya" id="napi-tarto"><div class="ures">Nincs adat.</div></div>
+</main>
+
+<footer>Az adatok forrása: saját ESP32-C3 alapú mérőállomás, Firebase Realtime Database</footer>
+
+<script>
+const DB_URL = "https://meroallomas-default-rtdb.europe-west1.firebasedatabase.app";
+const ALLOMAS = "allomas1";
+const TENGERSZINT_FELETTI_MAGASSAG = 115;
+const FRISSITES_MS = 60000;
+const KIESES_HATAR_S = 180;
+
+let tartomanyOra = 24;
+let meresek = [];
+const grafikonok = {};
+
+function tengerszintiNyomas(p, t) {
+  const h = TENGERSZINT_FELETTI_MAGASSAG;
+  return p * Math.pow(1 - (0.0065 * h) / (t + 0.0065 * h + 273.15), -5.257);
+}
+
+function datumIdo(ts) {
+  return new Date(ts * 1000).toLocaleString("hu-HU", {
+    month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit"
+  });
+}
+
+function napKulcs(ts) {
+  return new Date(ts * 1000).toLocaleDateString("hu-HU", { year: "numeric", month: "2-digit", day: "2-digit" });
+}
+
+function kerekit(x, tizedes) {
+  return Number.isFinite(x)
+    ? x.toLocaleString("hu-HU", { minimumFractionDigits: tizedes, maximumFractionDigits: tizedes })
+    : "–";
+}
+
+function tengelyLepeskoz() {
+  if (tartomanyOra <= 3) return 30 * 60;
+  if (tartomanyOra <= 24) return 3 * 3600;
+  return 24 * 3600;
+}
+
+function tengelyFelirat(ts) {
+  const d = new Date(ts * 1000);
+  if (tartomanyOra > 24) {
+    return d.toLocaleDateString("hu-HU", { month: "2-digit", day: "2-digit" });
+  }
+  return d.toLocaleTimeString("hu-HU", { hour: "2-digit", minute: "2-digit" });
+}
+
+function kerekOsztasok(scale) {
+  const lepes = tengelyLepeskoz();
+  const eltolas = -new Date().getTimezoneOffset() * 60;
+  const osztasok = [];
+  let t = Math.ceil((scale.min + eltolas) / lepes) * lepes - eltolas;
+  for (; t <= scale.max; t += lepes) osztasok.push({ value: t });
+  scale.ticks = osztasok;
+}
+
+async function letoltes(mettol) {
+  const url = `${DB_URL}/meresek/${ALLOMAS}.json`
+    + `?orderBy=${encodeURIComponent('"$key"')}`
+    + `&startAt=${encodeURIComponent('"' + mettol + '"')}`;
+  const valasz = await fetch(url);
+  if (!valasz.ok) throw new Error("HTTP " + valasz.status);
+  const adat = await valasz.json();
+  return Object.entries(adat || {})
+    .map(([kulcs, m]) => ({ ts: Number(kulcs), ...m, pres0: tengerszintiNyomas(m.pres, m.temp) }))
+    .sort((a, b) => a.ts - b.ts);
+}
+
+function pontok(mezo) {
+  const eredmeny = [];
+  for (let i = 0; i < meresek.length; i++) {
+    if (i > 0 && meresek[i].ts - meresek[i - 1].ts > KIESES_HATAR_S) {
+      eredmeny.push({ x: meresek[i - 1].ts + 60, y: null });
+    }
+    eredmeny.push({ x: meresek[i].ts, y: meresek[i][mezo] });
+  }
+  return eredmeny;
+}
+
+function grafikonLetrehozas(id, szin) {
+  const ctx = document.getElementById(id);
+  return new Chart(ctx, {
+    type: "line",
+    data: { datasets: [{ data: [], borderColor: szin, backgroundColor: szin, borderWidth: 1.8, pointRadius: 0, tension: 0.2, spanGaps: false }] },
+    options: {
+      animation: false,
+      maintainAspectRatio: false,
+      parsing: false,
+      plugins: {
+        legend: { display: false },
+        tooltip: {
+          mode: "index",
+          intersect: false,
+          callbacks: { title: (elemek) => datumIdo(elemek[0].parsed.x) }
+        }
+      },
+      interaction: { mode: "index", intersect: false },
+      scales: {
+        x: {
+          type: "linear",
+          afterBuildTicks: kerekOsztasok,
+          ticks: { autoSkip: false, maxRotation: 0, callback: (ertek) => tengelyFelirat(ertek) }
+        },
+        y: { ticks: { maxTicksLimit: 6 } }
+      }
+    }
+  });
+}
+
+function aktualisFrissites() {
+  const allapot = document.getElementById("allapot");
+  if (meresek.length === 0) {
+    allapot.textContent = "Ebben az időszakban nincs mérés.";
+    allapot.classList.add("figyelmeztet");
+    return;
+  }
+  const u = meresek[meresek.length - 1];
+  document.getElementById("akt-temp").textContent = kerekit(u.temp, 1) + " °C";
+  document.getElementById("akt-hum").textContent = kerekit(u.hum, 0) + " %";
+  document.getElementById("akt-pres0").textContent = kerekit(u.pres0, 1) + " hPa";
+  document.getElementById("akt-pres").textContent = "helyi: " + kerekit(u.pres, 1) + " hPa";
+  document.getElementById("akt-uv").textContent = kerekit(u.uv, 1);
+  document.getElementById("akt-uvmv").textContent = "szenzorjel: " + kerekit(u.uvmv, 0) + " mV";
+
+  const eltelt = Math.round(Date.now() / 1000 - u.ts);
+  const perc = Math.floor(eltelt / 60);
+  allapot.textContent = "Utolsó mérés: " + new Date(u.ts * 1000).toLocaleString("hu-HU")
+    + (perc < 1 ? " (kevesebb mint egy perce)" : ` (${perc} perce)`);
+  if (eltelt > KIESES_HATAR_S) {
+    allapot.textContent += " – az állomás jelenleg nem küld adatot.";
+    allapot.classList.add("figyelmeztet");
+  } else {
+    allapot.classList.remove("figyelmeztet");
+  }
+}
+
+function grafikonokFrissites() {
+  grafikonok.temp.data.datasets[0].data = pontok("temp");
+  grafikonok.hum.data.datasets[0].data = pontok("hum");
+  grafikonok.pres.data.datasets[0].data = pontok("pres0");
+  grafikonok.uv.data.datasets[0].data = pontok("uv");
+  const most = Math.floor(Date.now() / 1000);
+  for (const g of Object.values(grafikonok)) {
+    g.options.scales.x.min = most - tartomanyOra * 3600;
+    g.options.scales.x.max = most;
+    g.update();
+  }
+}
+
+function napiOsszesites() {
+  const tarto = document.getElementById("napi-tarto");
+  if (meresek.length === 0) {
+    tarto.innerHTML = '<div class="ures">Nincs adat.</div>';
+    return;
+  }
+  const napok = new Map();
+  for (const m of meresek) {
+    const kulcs = napKulcs(m.ts);
+    if (!napok.has(kulcs)) napok.set(kulcs, []);
+    napok.get(kulcs).push(m);
+  }
+  const atlag = (lista, mezo) => lista.reduce((s, m) => s + m[mezo], 0) / lista.length;
+  let html = "<table><thead><tr><th>Nap</th><th>Mérések</th><th>Hőm. min (°C)</th><th>Hőm. max (°C)</th>"
+    + "<th>Hőm. átlag (°C)</th><th>Pára átlag (%)</th><th>Légnyomás átlag (hPa)</th><th>UV max</th></tr></thead><tbody>";
+  for (const [nap, lista] of [...napok.entries()].reverse()) {
+    const temp = lista.map(m => m.temp);
+    html += `<tr><td>${nap}</td><td>${lista.length}</td>`
+      + `<td>${kerekit(Math.min(...temp), 1)}</td><td>${kerekit(Math.max(...temp), 1)}</td>`
+      + `<td>${kerekit(atlag(lista, "temp"), 1)}</td><td>${kerekit(atlag(lista, "hum"), 0)}</td>`
+      + `<td>${kerekit(atlag(lista, "pres0"), 1)}</td><td>${kerekit(Math.max(...lista.map(m => m.uv)), 1)}</td></tr>`;
+  }
+  html += "</tbody></table>";
+  tarto.innerHTML = html;
+}
+
+function csvLetoltes() {
+  const szam = (x, t) => Number.isFinite(x) ? x.toFixed(t).replace(".", ",") : "";
+  const sorok = ["idobelyeg;datum_ido;homerseklet_C;paratartalom_szazalek;legnyomas_helyi_hPa;legnyomas_tengerszint_hPa;uv_index;uv_jel_mV"];
+  for (const m of meresek) {
+    sorok.push([
+      m.ts,
+      new Date(m.ts * 1000).toLocaleString("hu-HU"),
+      szam(m.temp, 2), szam(m.hum, 1), szam(m.pres, 1), szam(m.pres0, 1), szam(m.uv, 1), szam(m.uvmv, 0)
+    ].join(";"));
+  }
+  const blob = new Blob(["﻿" + sorok.join("\r\n")], { type: "text/csv;charset=utf-8" });
+  const link = document.createElement("a");
+  link.href = URL.createObjectURL(blob);
+  link.download = `meresek_${tartomanyOra <= 24 ? tartomanyOra + "ora" : "7nap"}.csv`;
+  link.click();
+  URL.revokeObjectURL(link.href);
+}
+
+async function frissites() {
+  try {
+    const mettol = Math.floor(Date.now() / 1000) - tartomanyOra * 3600;
+    meresek = await letoltes(mettol);
+    aktualisFrissites();
+    grafikonokFrissites();
+    napiOsszesites();
+  } catch (hiba) {
+    const allapot = document.getElementById("allapot");
+    allapot.textContent = "Az adatok betöltése nem sikerült (" + hiba.message + ").";
+    allapot.classList.add("figyelmeztet");
+  }
+}
+
+grafikonok.temp = grafikonLetrehozas("graf-temp", "#dc2626");
+grafikonok.hum  = grafikonLetrehozas("graf-hum",  "#2563eb");
+grafikonok.pres = grafikonLetrehozas("graf-pres", "#7c3aed");
+grafikonok.uv   = grafikonLetrehozas("graf-uv",   "#d97706");
+
+document.querySelectorAll("[data-tartomany]").forEach(gomb => {
+  gomb.addEventListener("click", () => {
+    document.querySelectorAll("[data-tartomany]").forEach(g => g.classList.remove("aktiv"));
+    gomb.classList.add("aktiv");
+    tartomanyOra = Number(gomb.dataset.tartomany);
+    frissites();
+  });
+});
+document.getElementById("csv-gomb").addEventListener("click", csvLetoltes);
+
+frissites();
+setInterval(frissites, FRISSITES_MS);
+</script>
+</body>
+</html>
